@@ -2,25 +2,47 @@
 
 **Daily Optimized, Unsupervised Growth via Learning And Scoring**
 
-DOUGLAS is now a compact research/eval repository for H3-DO. The retained
-harness studies the open-weight **Pika H3 Flex** adapters on top of MiniMax H3
-with deterministic offline fixtures and an opt-in endpoint adapter.
+DOUGLAS is a small, offline research/eval harness for H3-DO. It scores
+prediction records against a pinned manifest and writes deterministic run
+artifacts (`scores.json` and `report.md`).
 
-Pika H3 Flex is a post-trained MiniMax H3 adapter pair, not a standalone
-checkpoint. This repo records the pinned Pika revision and the FL2VA/Ref2VA
-adapter paths, but it does not download weights, run generation, train, or
-promote anything.
+The active target is the open-weight **Pika H3 Flex** adapter pair on top of
+MiniMax H3 (FL2VA for text/frame-to-video-audio, Ref2VA for
+reference-to-video-audio). Pika H3 Flex is a post-trained adapter pair, not a
+standalone checkpoint.
+
+## What it does
+
+- Loads a pinned eval manifest (`evals/h3do/research/eval_manifest.json`) and a
+  matching numeric prediction fixture.
+- Scores each item/seed for visual-quality signals, audio validity/sync,
+  prompt-alignment input, latency/VRAM/throughput, and basic errors.
+- Aggregates results overall and by task slice (`t2va` / `ref2va`).
+- Writes `scores.json` (machine-readable, includes config/manifest hashes and
+  pinned model identity) and `report.md` (human-readable summary).
+- Optionally posts manifest item metadata + seed to a configured HTTPS endpoint
+  and scores the returned prediction (opt-in; not used by tests).
+
+## What it does not do
+
+- No model-weight downloads, no video generation, no training, no promotion, no
+  signing/gates.
+- Tests never call a hosted endpoint.
+- The committed fixture contains numeric feature traces only (no media bytes,
+  weights, or customer data).
 
 ## Quickstart
 
 ```bash
-make setup
-make check
+make setup          # create .venv and install requirements.lock
+make check          # lint + offline unit tests (CPU, hermetic)
 make h3do-eval SEEDS=3
 ```
 
-`make check` runs lint and the offline unit tests with the pinned CPU
-environment. It never calls a hosted endpoint.
+`make h3do-eval` scores the committed fixture (`evals/h3do/research/synthetic_predictions.jsonl`)
+against the pinned manifest and writes a run directory (default
+`results/h3do-baseline-<timestamp>/`) containing `scores.json` and `report.md`.
+No endpoint is called.
 
 ## Active research target
 
@@ -29,55 +51,61 @@ environment. It never calls a hosted endpoint.
 | Adapter repo | `Pika-Labs/Pika-H3-Flex` |
 | Pinned revision | `ca45d99f9b1d1859ffb9dc1cd6bfaaa994257f56` |
 | Upstream base | `MiniMaxAI/MiniMax-H3` |
-| Tasks | FL2VA (text/frame-to-video-audio), Ref2VA (reference-to-video-audio) |
+| Tasks | FL2VA (`t2va`) and Ref2VA (`ref2va`) |
 | Training | None; research/eval only |
 
-The config lives at `evals/h3do/config.yaml`. Scores write the config hash and
-pinned revision into `scores.json`, so a run can be tied back to the exact
-research target.
+The pinned target is defined in `evals/h3do/config.yaml` and mirrored in
+`evals/h3do/research/eval_manifest.json`. Runs record the config/manifest hash
+and revision so results can be traced back to the exact target.
 
-## Repository map
+## Repository layout
 
 ```
-evals/h3do/config.yaml          pinned Pika H3 Flex research target
-evals/h3do/research/            manifest, prompts, numeric fixture
-evals/h3do/tools/               scoring, reporting, endpoint adapter
-scripts/common.py               generic JSON/YAML/hash helpers
+evals/h3do/config.yaml          pinned target (adapter repo/revision, base, profile)
+evals/h3do/research/            manifest, prompts, numeric prediction fixture
+evals/h3do/tools/               baseline CLI, quality/speed scoring, report writer
+scripts/common.py               shared JSON/YAML/hash helpers
 tests/test_h3do_eval.py         offline harness tests
 AGENTS.md                       standing constraints for agents
 ```
 
-## Endpoint runs
+## Inputs and outputs
 
-The scored offline path uses the committed numeric fixture. An endpoint run is
-explicit and is never part of `make check`:
+- **Manifest** (`evals/h3do/research/eval_manifest.json`): item IDs, prompt IDs,
+  task, seeds, duration/tolerances, and pinned model identity.
+- **Prompts** (`evals/h3do/research/prompts.jsonl`): authored prompt text.
+- **Predictions** (fixture or endpoint response): one JSON object per line with
+  `id`, `seed`, frame feature traces, alignment, audio metadata, timings, and
+  errors (see `evals/h3do/README.md` for the contract).
+
+A run writes:
+
+- `scores.json` — per-item/per-seed scores plus aggregated metrics (overall and
+  by task), with config/manifest identity.
+- `report.md` — a small Markdown summary of the same metrics.
+
+## Endpoint runs (opt-in)
+
+The default path is offline replay of the committed fixture. To score an
+endpoint that implements the prediction contract:
 
 ```bash
 H3DO_ENDPOINT_URL="https://example.hf.space/predict" \
 make h3do-endpoint-eval SEEDS=3
 ```
 
-The token is read from `H3DO_ENDPOINT_TOKEN` or `HF_TOKEN`. With
-`--require-token`, a missing token fails before any request is sent. Tokens are
-never printed or stored in result directories, and endpoint URLs must be
-absolute HTTPS URLs without embedded credentials, query strings, or fragments.
-
-## Evaluation contract
-
-- `evals/h3do/research/eval_manifest.json` defines item IDs, prompts, seeds, and
-  tolerances.
-- `evals/h3do/research/synthetic_predictions.jsonl` is a small numeric feature
-  trace fixture. It contains no video bytes, model weights, or customer data.
-- `baseline.py` scores replay or endpoint predictions and writes `scores.json`
-  and `report.md` under the chosen output directory.
-- Results are research measurements, not promotion evidence. There is no
-  champion, gate, or signed receipt.
+Notes:
+- Token is read from `H3DO_ENDPOINT_TOKEN` or `HF_TOKEN`; `--require-token`
+  (used by the Make target) fails before any request if missing.
+- Tokens are never printed or written to result directories; `scores.json`
+  records only the env var name and a credential-free endpoint URL.
+- Endpoint URLs must be absolute `https` URLs with no embedded credentials,
+  query string, or fragment.
+- If the endpoint reports `capability.backend_configured: false`, the run fails
+  closed instead of writing misleading scores.
 
 ## Scope boundary
 
-The previous model tracks have been retired. Their models, data, frozen evals,
-training scripts, promotion gate, improvement workflow, ledger, and receipts
-have been removed. Do not reintroduce model-track files or automation here.
-
-H3-DO remains research/eval only. No training job is submitted, no hosted model
-is called by tests, and no promotion or signing path exists.
+This repo is research/eval only. It does not train, download weights, generate
+media, promote models, or produce signed/gated receipts. The retired model-track
+automation and artifacts are intentionally absent; do not reintroduce them.
