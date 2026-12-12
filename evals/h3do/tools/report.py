@@ -37,6 +37,7 @@ def write_markdown(
     scores: Mapping[str, Any],
     failures: Sequence[Mapping[str, Any]],
     metrics_by_task: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
+    pronunciation_by_language: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
 ) -> None:
     lines = [
         f"# {scores['run']} — H3-DO baseline",
@@ -69,6 +70,21 @@ def write_markdown(
                 values = ", ".join(str(value) for value in entry["values"])
                 lines.append(
                     f"| `{task}` | `{name}` | {entry['mean']} | {entry['std']} | {values} |"
+                )
+
+    if pronunciation_by_language:
+        lines += [
+            "",
+            "## Pronunciation by language",
+            "",
+            "| language | metric | mean | std | per-seed |",
+            "| --- | --- | ---: | ---: | --- |",
+        ]
+        for language, metrics in sorted(pronunciation_by_language.items()):
+            for name, entry in sorted(metrics.items()):
+                values = ", ".join(str(value) for value in entry["values"])
+                lines.append(
+                    f"| `{language}` | `{name}` | {entry['mean']} | {entry['std']} | {values} |"
                 )
 
     lines += ["", f"## Failures ({len(failures)})", ""]

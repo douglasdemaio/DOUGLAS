@@ -17,7 +17,10 @@ standalone checkpoint.
   matching numeric prediction fixture.
 - Scores each item/seed for visual-quality signals, audio validity/sync,
   prompt-alignment input, latency/VRAM/throughput, and basic errors.
-- Aggregates results overall and by task slice (`t2va` / `ref2va`).
+- Derives multilingual pronunciation accuracy from numeric phoneme error counts
+  for English, French, German, and Japanese speech targets (no ASR or media).
+- Aggregates results overall, by task slice (`t2va` / `ref2va`), and
+  pronunciation by language.
 - Writes `scores.json` (machine-readable, includes config/manifest hashes and
   pinned model identity) and `report.md` (human-readable summary).
 - Optionally posts manifest item metadata + seed to a configured HTTPS endpoint
@@ -80,8 +83,8 @@ AGENTS.md                       standing constraints for agents
 
 A run writes:
 
-- `scores.json` — per-item/per-seed scores plus aggregated metrics (overall and
-  by task), with config/manifest identity.
+- `scores.json` — aggregated metrics (overall, by task, and pronunciation by
+  language), with config/manifest identity.
 - `report.md` — a small Markdown summary of the same metrics.
 
 ## Endpoint runs (opt-in)

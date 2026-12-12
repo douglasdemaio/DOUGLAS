@@ -26,10 +26,23 @@ def test_manifest_and_fixture_are_consistent() -> None:
     seeds = [1, 2, 3]
 
     assert baseline.validate_manifest(manifest, prompts, seeds) == []
-    assert len(manifest["items"]) == 6
+    assert len(manifest["items"]) == 10
     index = baseline.load_predictions(PREDICTIONS)
     assert set(index) == {(item["id"], seed) for item in manifest["items"] for seed in seeds}
     assert all(record["frames"] for record in predictions)
+
+    prompt_by_id = {prompt["id"]: prompt for prompt in prompts}
+    speech_items = [item for item in manifest["items"] if "speech" in item]
+    assert {item["speech"]["language"] for item in speech_items} == {
+        "en-US",
+        "fr-FR",
+        "de-DE",
+        "ja-JP",
+    }
+    assert all(
+        item["speech"]["target_text"] in prompt_by_id[item["prompt_id"]]["prompt"]
+        for item in speech_items
+    )
 
 
 def test_validate_manifest_requires_ref2va_references() -> None:
@@ -40,6 +53,22 @@ def test_validate_manifest_requires_ref2va_references() -> None:
 
     problems = baseline.validate_manifest(broken, prompts, [1, 2, 3])
     assert any("ref2va item needs references" in problem for problem in problems)
+
+
+def test_validate_manifest_checks_speech_metadata() -> None:
+    manifest = load_json(MANIFEST)
+    prompts = list(read_jsonl(RESEARCH / "prompts.jsonl"))
+    broken = copy.deepcopy(manifest)
+    broken["items"][6]["speech"]["language"] = "es-ES"
+    broken["items"][6]["speech"]["target_text"] = ""
+
+    problems = baseline.validate_manifest(broken, prompts, [1, 2, 3])
+    assert any("unsupported speech language" in problem for problem in problems)
+    assert any("speech target_text is required" in problem for problem in problems)
+
+    broken["items"][6]["speech"] = None
+    problems = baseline.validate_manifest(broken, prompts, [1, 2, 3])
+    assert any("speech metadata must be an object" in problem for problem in problems)
 
 
 def test_config_and_manifest_pin_pika_h3_flex() -> None:
@@ -70,6 +99,7 @@ def test_quality_metrics_penalize_bad_traces() -> None:
     assert good["success_rate"] == 1.0
     assert good["artifact_rate"] == 0.0
     assert good["audio_video_sync"] == 1.0
+    assert "pronunciation_accuracy" not in good
 
     bad = copy.deepcopy(prediction)
     bad["frames"][0]["valid"] = False
@@ -89,6 +119,34 @@ def test_quality_metrics_penalize_bad_traces() -> None:
     malformed = dict(prediction)
     malformed.pop("audio")
     assert quality_metrics.score_item(malformed, item, manifest)["format_valid"] == 0.0
+
+
+def test_pronunciation_metrics_are_deterministic_and_non_gating() -> None:
+    manifest = load_json(MANIFEST)
+    item = manifest["items"][6]
+    prediction = next(
+        record
+        for record in fixture_predictions()
+        if record["id"] == item["id"] and record["seed"] == 1
+    )
+
+    good = quality_metrics.score_item(prediction, item, manifest)
+    assert good["pronunciation_valid"] == 1.0
+    assert good["pronunciation_accuracy"] == pytest.approx(27 / 28)
+    assert good["phoneme_error_rate"] == pytest.approx(1 / 28)
+
+    bad = copy.deepcopy(prediction)
+    bad["audio"]["pronunciation"]["phoneme_count"] = 0
+    scored = quality_metrics.score_item(bad, item, manifest)
+    assert scored["pronunciation_valid"] == 0.0
+    assert scored["pronunciation_accuracy"] == 0.0
+    assert scored["phoneme_error_rate"] == 1.0
+    assert scored["format_valid"] == good["format_valid"] == 1.0
+    assert scored["success_rate"] == good["success_rate"] == 1.0
+
+    missing = copy.deepcopy(prediction)
+    missing["audio"].pop("pronunciation")
+    assert quality_metrics.score_item(missing, item, manifest)["pronunciation_valid"] == 0.0
 
 
 def test_speed_metrics_throughput_and_fallback() -> None:
@@ -126,15 +184,22 @@ def test_baseline_cli_writes_scores_offline(tmp_path) -> None:
     assert scores["config_base_revision"] == "ca45d99f9b1d1859ffb9dc1cd6bfaaa994257f56"
     assert scores["engine"] == "replay"
     assert scores["seeds"] == [1, 2, 3]
-    assert scores["items"] == 6
+    assert scores["items"] == 10
     assert scores["failure_count"] == 0
     assert scores["metrics"]["success_rate"]["mean"] == 1.0
     assert scores["metrics"]["output_seconds_per_gpu_second"]["mean"] > 0.0
     assert set(scores["metrics_by_task"]) == {"t2va", "ref2va"}
     assert scores["metrics_by_task"]["ref2va"]["success_rate"]["mean"] == 1.0
+    assert scores["metrics"]["pronunciation_valid"]["mean"] == 1.0
+    assert set(scores["pronunciation_by_language"]) == {"en-US", "fr-FR", "de-DE", "ja-JP"}
+    assert scores["pronunciation_by_language"]["en-US"]["pronunciation_accuracy"][
+        "mean"
+    ] == pytest.approx(0.9524)
     report_text = (out_dir / "report.md").read_text(encoding="utf-8")
     assert "## Metrics by task" in report_text
     assert "`ref2va`" in report_text
+    assert "## Pronunciation by language" in report_text
+    assert "`ja-JP`" in report_text
 
 
 def test_baseline_requires_at_least_three_seeds(tmp_path) -> None:

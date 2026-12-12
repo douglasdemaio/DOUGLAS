@@ -45,14 +45,39 @@ offline scoring path.
 
 ## Task slices
 
-The manifest has four offline `t2va` items using the FL2VA adapter and two
-`ref2va` items using the Ref2VA adapter. Reference inputs are ID+type
-placeholders such as `{"id": "ref-img-005", "type": "image"}`; no media bytes or
-URLs are committed.
+The manifest has eight offline `t2va` items using the FL2VA adapter and two
+`ref2va` items using the Ref2VA adapter. Four of the t2va items are multilingual
+speech targets. Reference inputs are ID+type placeholders such as
+`{"id": "ref-img-005", "type": "image"}`; no media bytes or URLs are committed.
 
 `scores.json` keeps the existing overall `metrics` and also writes
 `metrics_by_task`, so FL2VA and Ref2VA results can be read separately. The
 Markdown report includes the same per-task table.
+
+## Multilingual pronunciation
+
+Four speech items cover `en-US`, `fr-FR`, `de-DE`, and `ja-JP`. Each manifest
+item has a `speech` object with a language tag and short `target_text`; the same
+target appears in its authored prompt. The harness does not synthesize,
+transcribe, or phonemize that text.
+
+Speech predictions add precomputed counts under `audio.pronunciation`:
+
+```json
+"pronunciation": {"phoneme_count": 40, "phoneme_errors": 3}
+```
+
+A valid count record has a positive integer `phoneme_count` and a nonnegative
+integer `phoneme_errors` no greater than the count. The harness derives
+`phoneme_error_rate = phoneme_errors / phoneme_count` and
+`pronunciation_accuracy = 1 - phoneme_error_rate`. Missing or inconsistent
+counts set `pronunciation_valid` to `0.0`, accuracy to `0.0`, and error rate to
+`1.0`. Non-speech items do not emit pronunciation metrics.
+
+Pronunciation is non-gating: these values do not change `format_valid` or
+`success_rate`. `scores.json` adds `pronunciation_by_language`, and `report.md`
+includes a **Pronunciation by language** table with per-seed aggregates. These
+are numeric fixture results, not measurements of real speech.
 
 ## Prediction contract
 

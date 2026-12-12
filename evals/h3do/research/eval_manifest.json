@@ -67,6 +67,50 @@
         {"id": "ref-img-006", "type": "image"},
         {"id": "ref-aud-006", "type": "audio"}
       ]
+    },
+    {
+      "id": "h3do-speech-en-001",
+      "prompt_id": "p007",
+      "task": "t2va",
+      "duration_seconds": 4,
+      "reference_images": [],
+      "speech": {
+        "language": "en-US",
+        "target_text": "A quiet morning by the sea."
+      }
+    },
+    {
+      "id": "h3do-speech-fr-001",
+      "prompt_id": "p008",
+      "task": "t2va",
+      "duration_seconds": 4,
+      "reference_images": [],
+      "speech": {
+        "language": "fr-FR",
+        "target_text": "Bonjour, comment allez-vous ?"
+      }
+    },
+    {
+      "id": "h3do-speech-de-001",
+      "prompt_id": "p009",
+      "task": "t2va",
+      "duration_seconds": 4,
+      "reference_images": [],
+      "speech": {
+        "language": "de-DE",
+        "target_text": "Guten Morgen, wie geht es dir?"
+      }
+    },
+    {
+      "id": "h3do-speech-ja-001",
+      "prompt_id": "p010",
+      "task": "t2va",
+      "duration_seconds": 4,
+      "reference_images": [],
+      "speech": {
+        "language": "ja-JP",
+        "target_text": "静かな朝の海を眺める。"
+      }
     }
   ]
 }
