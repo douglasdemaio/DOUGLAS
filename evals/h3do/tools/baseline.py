@@ -171,6 +171,11 @@ def endpoint_engine(
             "duration_seconds": item.get("duration_seconds", manifest.get("duration_seconds")),
             "resolution": manifest.get("resolution"),
         }
+        if item.get("task") == "ref2va":
+            body["references"] = [
+                {"id": reference["id"], "type": reference["type"]}
+                for reference in item["references"]
+            ]
         headers = {"Content-Type": "application/json"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
