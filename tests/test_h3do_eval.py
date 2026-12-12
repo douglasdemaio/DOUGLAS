@@ -184,6 +184,52 @@ def test_endpoint_require_token_fails_before_request(monkeypatch, tmp_path, caps
     assert "H3DO_ENDPOINT_TOKEN" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("item_index", [0, 5])
+def test_endpoint_payload_reference_contract(monkeypatch, item_index: int) -> None:
+    manifest = load_json(MANIFEST)
+    item = manifest["items"][item_index]
+    captured: dict[str, object] = {}
+
+    class Response:
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *exc_info: object) -> bool:
+            return False
+
+        def read(self) -> bytes:
+            return b"{}"
+
+    def fake_urlopen(request: object, timeout: int) -> Response:
+        captured["body"] = json.loads(request.data.decode("utf-8"))  # type: ignore[attr-defined]
+        captured["timeout"] = timeout
+        return Response()
+
+    monkeypatch.setattr(baseline.urllib.request, "urlopen", fake_urlopen)
+    predict = baseline.endpoint_engine(
+        "https://example.hf.space/predict",
+        manifest,
+        timeout=17,
+        token="h3do-secret-sentinel",
+    )
+
+    assert predict(item, 1) == {}
+    body = captured["body"]
+    expected = {
+        "id": item["id"],
+        "prompt_id": item["prompt_id"],
+        "seed": 1,
+        "task": item["task"],
+        "duration_seconds": item["duration_seconds"],
+        "resolution": manifest["resolution"],
+    }
+    if item["task"] == "ref2va":
+        expected["references"] = item["references"]
+    assert body == expected
+    assert captured["timeout"] == 17
+    assert "h3do-secret-sentinel" not in json.dumps(body)
+
+
 def test_endpoint_sends_token_without_storing_it(monkeypatch, tmp_path) -> None:
     secret = "h3do-secret-sentinel"
     monkeypatch.setenv("H3DO_ENDPOINT_TOKEN", secret)

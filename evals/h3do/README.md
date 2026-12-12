@@ -105,6 +105,11 @@ H3DO_ENDPOINT_URL="https://example.hf.space/predict" \
 make h3do-endpoint-eval SEEDS=3
 ```
 
+For `ref2va` items, the request body also includes `references` containing the
+manifest item's ID+type placeholders. The harness sends identifiers only; it
+does not fetch, upload, or decode referenced media. `t2va` request bodies do not
+include a `references` field.
+
 The token is read from `H3DO_ENDPOINT_TOKEN` or `HF_TOKEN`. With
 `--require-token`, a missing token fails before any request is sent. The token
 is never printed or stored in the run directory; `scores.json` records only the
