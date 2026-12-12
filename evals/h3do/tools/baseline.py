@@ -45,6 +45,8 @@ DEFAULT_MANIFEST = ROOT / "evals" / "h3do" / "research" / "eval_manifest.json"
 DEFAULT_PREDICTIONS = ROOT / "evals" / "h3do" / "research" / "synthetic_predictions.jsonl"
 DEFAULT_CONFIG = ROOT / "evals" / "h3do" / "config.yaml"
 REFERENCE_TYPES = {"image", "video", "audio"}
+SPEECH_LANGUAGES = {"en-US", "fr-FR", "de-DE", "ja-JP"}
+PRONUNCIATION_METRICS = {"pronunciation_valid", "pronunciation_accuracy", "phoneme_error_rate"}
 RUN_STAMP = utc_now().strftime("%Y-%m-%dT%H%M%SZ")
 
 
@@ -103,6 +105,17 @@ def validate_manifest(
                 problems.append(f"t2va item must not have references: {item['id']}")
         else:
             problems.append(f"unknown task {task!r} on {item['id']}")
+
+        speech = item.get("speech")
+        if "speech" in item:
+            if not isinstance(speech, Mapping):
+                problems.append(f"speech metadata must be an object on {item['id']}")
+            else:
+                if speech.get("language") not in SPEECH_LANGUAGES:
+                    problems.append(f"unsupported speech language on {item['id']}")
+                target_text = speech.get("target_text")
+                if not isinstance(target_text, str) or not target_text.strip():
+                    problems.append(f"speech target_text is required on {item['id']}")
 
     if len(seeds) < 3:
         problems.append("at least 3 seeds are required")
@@ -279,20 +292,28 @@ def main(argv: list[str] | None = None) -> int:
 
         per_seed: list[dict[str, list[float]]] = []
         per_seed_by_task: dict[str, list[dict[str, list[float]]]] = defaultdict(list)
+        per_seed_by_language: dict[str, list[dict[str, list[float]]]] = defaultdict(list)
         failures: list[dict[str, Any]] = []
         for seed in seeds:
             collected: dict[str, list[float]] = defaultdict(list)
             collected_by_task: dict[str, dict[str, list[float]]] = defaultdict(
                 lambda: defaultdict(list)
             )
+            collected_by_language: dict[str, dict[str, list[float]]] = defaultdict(
+                lambda: defaultdict(list)
+            )
             for item in items:
                 prediction = predict(item, seed)
                 result = score_item(prediction, item, manifest)
                 task = str(item.get("task", "t2va"))
+                speech = item.get("speech")
                 for name, value in result.items():
                     if isinstance(value, (int, float)) and not isinstance(value, bool):
                         collected[name].append(float(value))
                         collected_by_task[task][name].append(float(value))
+                        if isinstance(speech, Mapping) and name in PRONUNCIATION_METRICS:
+                            language = str(speech["language"])
+                            collected_by_language[language][name].append(float(value))
                 if result["success_rate"] != 1.0:
                     failures.append(
                         {
@@ -306,11 +327,17 @@ def main(argv: list[str] | None = None) -> int:
             per_seed.append(dict(collected))
             for task, values in collected_by_task.items():
                 per_seed_by_task[task].append(dict(values))
+            for language, values in collected_by_language.items():
+                per_seed_by_language[language].append(dict(values))
 
         metrics = report.aggregate(per_seed)
         metrics_by_task = {
             task: report.aggregate(task_seeds)
             for task, task_seeds in sorted(per_seed_by_task.items())
+        }
+        pronunciation_by_language = {
+            language: report.aggregate(language_seeds)
+            for language, language_seeds in sorted(per_seed_by_language.items())
         }
         run = args.run or f"{RUN_STAMP}-h3do-baseline"
         out_dir = Path(args.out).expanduser() if args.out else ROOT / "results" / run
@@ -326,6 +353,7 @@ def main(argv: list[str] | None = None) -> int:
             "timestamp": utc_now_iso(),
             "metrics": metrics,
             "metrics_by_task": metrics_by_task,
+            "pronunciation_by_language": pronunciation_by_language,
             "hashes": {
                 "manifest_sha256": sha256_file(manifest_path),
                 "config_sha256": sha256_file(config_path),
@@ -339,7 +367,13 @@ def main(argv: list[str] | None = None) -> int:
 
         out_dir.mkdir(parents=True, exist_ok=True)
         write_json(out_dir / "scores.json", scores)
-        report.write_markdown(out_dir / "report.md", scores, failures, metrics_by_task)
+        report.write_markdown(
+            out_dir / "report.md",
+            scores,
+            failures,
+            metrics_by_task,
+            pronunciation_by_language,
+        )
     except (OSError, ValueError, KeyError) as exc:
         print(f"h3do baseline: {exc}", file=sys.stderr)
         return 2

@@ -4,3 +4,7 @@
 {"id":"p004","prompt":"A bicycle rolling slowly past a brick wall, autumn leaves falling.","reference_images":[]}
 {"id":"p005","prompt":"Use the reference subject in a slow orbit under warm studio light, with synchronized room tone.","references":[{"id":"ref-img-005","type":"image"}]}
 {"id":"p006","prompt":"Match the reference motion and ambience while keeping the reference character in frame.","references":[{"id":"ref-img-006","type":"image"},{"id":"ref-aud-006","type":"audio"}]}
+{"id":"p007","prompt":"Gentle waves at dawn; a speaker clearly says: A quiet morning by the sea.","reference_images":[]}
+{"id":"p008","prompt":"A quiet café terrace; a speaker clearly says: Bonjour, comment allez-vous ?","reference_images":[]}
+{"id":"p009","prompt":"A train moving through a sunny valley; a speaker clearly says: Guten Morgen, wie geht es dir?","reference_images":[]}
+{"id":"p010","prompt":"穏やかな海の朝景。話者が明瞭に言う: 静かな朝の海を眺める。","reference_images":[]}

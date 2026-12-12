@@ -75,6 +75,43 @@ def audio_metrics(audio: Any, target_duration_seconds: float, tolerance: float) 
     return 1.0 if duration_ok and channels_ok and sample_rate_ok else 0.0
 
 
+def pronunciation_metrics(audio: Any) -> dict[str, float]:
+    """Derive pronunciation accuracy from precomputed phoneme error counts."""
+    if not isinstance(audio, Mapping):
+        return {
+            "pronunciation_valid": 0.0,
+            "pronunciation_accuracy": 0.0,
+            "phoneme_error_rate": 1.0,
+        }
+    pronunciation = audio.get("pronunciation")
+    if not isinstance(pronunciation, Mapping):
+        return {
+            "pronunciation_valid": 0.0,
+            "pronunciation_accuracy": 0.0,
+            "phoneme_error_rate": 1.0,
+        }
+    phoneme_count = pronunciation.get("phoneme_count")
+    phoneme_errors = pronunciation.get("phoneme_errors")
+    valid = (
+        type(phoneme_count) is int
+        and phoneme_count > 0
+        and type(phoneme_errors) is int
+        and 0 <= phoneme_errors <= phoneme_count
+    )
+    if not valid:
+        return {
+            "pronunciation_valid": 0.0,
+            "pronunciation_accuracy": 0.0,
+            "phoneme_error_rate": 1.0,
+        }
+    error_rate = phoneme_errors / phoneme_count
+    return {
+        "pronunciation_valid": 1.0,
+        "pronunciation_accuracy": 1.0 - error_rate,
+        "phoneme_error_rate": error_rate,
+    }
+
+
 def score_item(
     prediction: Any, item: Mapping[str, Any], manifest: Mapping[str, Any]
 ) -> dict[str, float]:
@@ -94,6 +131,8 @@ def score_item(
         "output_seconds_per_gpu_second": 0.0,
         "timings_valid": 0.0,
     }
+    if "speech" in item:
+        zero.update(pronunciation_metrics(None))
     if not isinstance(prediction, Mapping):
         return zero
 
@@ -131,6 +170,8 @@ def score_item(
         "audio_video_sync": audio_metrics(prediction["audio"], duration, tolerance),
         **speed,
     }
+    if "speech" in item:
+        result.update(pronunciation_metrics(prediction["audio"]))
     if result["audio_video_sync"] != 1.0:
         result["success_rate"] = 0.0
     return result
