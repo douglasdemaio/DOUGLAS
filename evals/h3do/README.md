@@ -122,8 +122,9 @@ run uses the committed numeric fixture; it does not call a model endpoint.
 ## Endpoint adapter
 
 The same CLI can call a configured endpoint that accepts a manifest item plus a
-seed and returns the prediction contract. This is opt-in and is not used in
-tests:
+seed and returns the prediction contract. For speech items, the request also
+includes `speech: {language, target_text}` so the endpoint knows the exact line
+to generate. This is opt-in and is not used in tests:
 
 ```bash
 H3DO_ENDPOINT_URL="https://example.hf.space/predict" \
