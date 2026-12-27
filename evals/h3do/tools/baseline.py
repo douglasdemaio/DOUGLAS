@@ -5,8 +5,9 @@
         --endpoint-url "https://example.hf.space/predict" --seeds 3
 
 The replay engine is offline and uses the committed numeric fixture. The
-optional endpoint engine posts only manifest metadata and a seed; the response
-must follow the prediction contract documented in evals/h3do/README.md. Use
+optional endpoint engine posts manifest metadata (including speech language and
+target text when present) and a seed; the response must follow the prediction
+contract documented in evals/h3do/README.md. Use
 `--require-token` for the backend-secret path; the token is read from
 `H3DO_ENDPOINT_TOKEN` or `HF_TOKEN`, is never printed, and is not stored in the
 run directory. Endpoints that report `capability.backend_configured: false`
@@ -189,6 +190,11 @@ def endpoint_engine(
                 {"id": reference["id"], "type": reference["type"]}
                 for reference in item["references"]
             ]
+        speech = item.get("speech")
+        if isinstance(speech, Mapping):
+            body["speech"] = {
+                key: speech[key] for key in ("language", "target_text") if key in speech
+            }
         headers = {"Content-Type": "application/json"}
         if token:
             headers["Authorization"] = f"Bearer {token}"

@@ -249,7 +249,7 @@ def test_endpoint_require_token_fails_before_request(monkeypatch, tmp_path, caps
     assert "H3DO_ENDPOINT_TOKEN" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("item_index", [0, 5])
+@pytest.mark.parametrize("item_index", [0, 5, 6])
 def test_endpoint_payload_reference_contract(monkeypatch, item_index: int) -> None:
     manifest = load_json(MANIFEST)
     item = manifest["items"][item_index]
@@ -290,9 +290,41 @@ def test_endpoint_payload_reference_contract(monkeypatch, item_index: int) -> No
     }
     if item["task"] == "ref2va":
         expected["references"] = item["references"]
+    if "speech" in item:
+        expected["speech"] = {key: item["speech"][key] for key in ("language", "target_text")}
     assert body == expected
     assert captured["timeout"] == 17
     assert "h3do-secret-sentinel" not in json.dumps(body)
+
+
+def test_endpoint_speech_payload_uses_allowlist(monkeypatch) -> None:
+    manifest = load_json(MANIFEST)
+    item = copy.deepcopy(manifest["items"][6])
+    item["speech"]["character"] = "PWG secret character note"
+    captured: dict[str, object] = {}
+
+    class Response:
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *exc_info: object) -> bool:
+            return False
+
+        def read(self) -> bytes:
+            return b"{}"
+
+    def fake_urlopen(request: object, timeout: int) -> Response:
+        captured["body"] = json.loads(request.data.decode("utf-8"))  # type: ignore[attr-defined]
+        return Response()
+
+    monkeypatch.setattr(baseline.urllib.request, "urlopen", fake_urlopen)
+    predict = baseline.endpoint_engine("https://example.hf.space/predict", manifest, timeout=17)
+
+    assert predict(item, 1) == {}
+    assert captured["body"]["speech"] == {
+        "language": item["speech"]["language"],
+        "target_text": item["speech"]["target_text"],
+    }
 
 
 def test_endpoint_sends_token_without_storing_it(monkeypatch, tmp_path) -> None:
